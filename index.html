@@ -1,0 +1,707 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Periodic Table — Density / Abundance (ppm, wt%, atomic%)</title>
+  <script src="https://cdn.plot.ly/plotly-2.30.0.min.js"></script>
+  <style>
+    :root { color-scheme: light dark; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; }
+
+    header {
+      padding: 12px 14px;
+      border-bottom: 1px solid rgba(127,127,127,0.35);
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    header h1 { font-size: 16px; margin: 0; font-weight: 750; }
+
+    .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .controls label { font-size: 12px; opacity: 0.88; display: inline-flex; gap: 6px; align-items: center; }
+
+    select, button, input[type="checkbox"] { font-size: 12px; }
+    select {
+      padding: 6px 8px;
+      border-radius: 12px;
+      border: 1px solid rgba(127,127,127,0.35);
+      background: transparent;
+    }
+    button {
+      padding: 6px 10px;
+      border-radius: 12px;
+      border: 1px solid rgba(127,127,127,0.35);
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .wrap { display: grid; grid-template-columns: 1fr 340px; height: calc(100vh - 66px); }
+    @media (max-width: 980px) { .wrap { grid-template-columns: 1fr; grid-template-rows: auto auto; height: auto; } }
+
+    /* --- Tile view --- */
+    #tileView { padding: 14px; overflow: auto; }
+    .legend {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      margin: 0 0 12px 0;
+      padding: 10px;
+      border: 1px solid rgba(127,127,127,0.25);
+      border-radius: 14px;
+    }
+    .legendBar {
+      width: 220px; height: 12px; border-radius: 999px;
+      background: linear-gradient(90deg,
+        hsl(205 70% 55%),
+        hsl(150 70% 50%),
+        hsl(60 80% 55%),
+        hsl(20 85% 55%)
+      );
+      border: 1px solid rgba(127,127,127,0.25);
+    }
+    .legend small { opacity: 0.8; }
+
+    .ptable {
+      display: grid;
+      grid-template-columns: repeat(18, minmax(58px, 1fr));
+      grid-auto-rows: 88px;
+      gap: 8px;
+      min-width: 1100px;
+    }
+
+    .tile {
+      position: relative;
+      border-radius: 14px;
+      border: 1px solid rgba(255,255,255,0.18);
+      box-shadow: 0 6px 18px rgba(0,0,0,0.18);
+      overflow: hidden;
+      cursor: pointer;
+      user-select: none;
+      transform: translateZ(0);
+      transition: transform 220ms ease, box-shadow 220ms ease, filter 220ms ease;
+      will-change: transform;
+      opacity: 0;
+      transform: translateY(10px) scale(0.985);
+    }
+
+    /* Smooth entrance (watch-website-ish) */
+    .tile.appear { animation: tileIn 520ms cubic-bezier(.2,.8,.2,1) forwards; }
+    @keyframes tileIn {
+      from { opacity: 0; transform: translateY(10px) scale(0.985); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* Nice hover */
+    .tile:hover {
+      transform: translateY(-2px) scale(1.02);
+      box-shadow: 0 12px 30px rgba(0,0,0,0.25);
+      filter: saturate(1.08);
+    }
+    .tile:active { transform: translateY(0) scale(0.99); }
+
+    .tile::after {
+      content: "";
+      position: absolute; inset: 0;
+      background: radial-gradient(120px 80px at 20% 20%, rgba(255,255,255,0.18), transparent 55%);
+      pointer-events: none;
+    }
+
+    .tile .z {
+      position: absolute; top: 6px; left: 8px;
+      font-size: 12px; font-weight: 700;
+      letter-spacing: 0.2px;
+      opacity: 0.95;
+    }
+    .tile .topRight {
+      position: absolute; top: 6px; right: 8px;
+      font-size: 12px; font-weight: 650;
+      opacity: 0.95;
+      text-align: right;
+      max-width: 50%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tile .sym {
+      position: absolute; left: 0; right: 0; top: 24px;
+      text-align: center;
+      font-size: 34px;
+      font-weight: 800;
+      line-height: 1;
+    }
+    .tile .name {
+      position: absolute; left: 0; right: 0; top: 60px;
+      text-align: center;
+      font-size: 13px;
+      font-weight: 650;
+      opacity: 0.95;
+    }
+    .tile .econf {
+      position: absolute; left: 8px; right: 8px; bottom: 6px;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 650;
+      opacity: 0.92;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tile:focus { outline: 3px solid rgba(255,255,255,0.25); outline-offset: 2px; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .tile, .tile.appear { animation: none !important; transition: none !important; opacity: 1 !important; transform: none !important; }
+    }
+
+    /* --- Right info panel --- */
+    #info {
+      border-left: 1px solid rgba(127,127,127,0.35);
+      padding: 14px;
+      overflow: auto;
+    }
+    @media (max-width: 980px) { #info { border-left: none; border-top: 1px solid rgba(127,127,127,0.35);} }
+
+    .card {
+      border: 1px solid rgba(127,127,127,0.25);
+      border-radius: 16px;
+      padding: 12px;
+      box-shadow: 0 10px 22px rgba(0,0,0,0.12);
+      background: rgba(127,127,127,0.06);
+    }
+
+    .card h2 { margin: 0 0 6px 0; font-size: 18px; }
+    .meta { font-size: 12px; opacity: 0.85; line-height: 1.45; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+
+    /* --- 3D view --- */
+    #plot { width: 100%; height: calc(100vh - 66px); display: none; }
+
+    .note {
+      font-size: 12px;
+      opacity: 0.82;
+      padding: 10px 14px;
+      border-top: 1px solid rgba(127,127,127,0.35);
+    }
+    a { color: inherit; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Periodic Table — Density / Abundance</h1>
+
+    <div class="controls">
+      <label>
+        View
+        <select id="viewMode">
+          <option value="tiles" selected>Tiles</option>
+          <option value="3d">3D</option>
+        </select>
+      </label>
+
+      <label>
+        Metric
+        <select id="metric">
+          <option value="density" selected>Density</option>
+          <option value="abundance">Abundance</option>
+        </select>
+      </label>
+
+      <label>
+        Scale
+        <select id="scale">
+          <option value="log" selected>Log</option>
+          <option value="linear">Linear</option>
+        </select>
+      </label>
+
+      <label id="densityUnitWrap">
+        Density unit
+        <select id="densityUnit">
+          <option value="gcm3" selected>g/cm³</option>
+          <option value="kgm3">kg/m³</option>
+          <option value="lbft3">lb/ft³</option>
+        </select>
+      </label>
+
+      <label id="abDatasetWrap" style="display:none;">
+        Dataset
+        <select id="abDataset">
+          <option value="crust" selected>Earth crust</option>
+          <option value="ocean">Ocean</option>
+          <option value="human">Human body</option>
+          <option value="solar">Solar</option>
+          <option value="meteor">Meteor</option>
+          <option value="universe">Universe</option>
+        </select>
+      </label>
+
+      <label id="abUnitWrap" style="display:none;">
+        Unit
+        <select id="abUnit">
+          <option value="raw" selected>Raw</option>
+          <option value="ppm">ppm (mass)</option>
+          <option value="wtpct">wt%</option>
+          <option value="atpct">atomic%</option>
+        </select>
+      </label>
+
+      <label>
+        <input id="showEconf" type="checkbox" checked />
+        e⁻ config
+      </label>
+
+      <label>
+        <input id="showTopRight" type="checkbox" checked />
+        show value
+      </label>
+
+      <button id="reset3d">Reset 3D</button>
+    </div>
+  </header>
+
+  <div class="wrap" id="tilesWrap">
+    <section id="tileView">
+      <div class="legend" id="legend">
+        <div class="legendBar" aria-hidden="true"></div>
+        <div>
+          <div style="font-size:12px; font-weight:700;" id="legendTitle">Color = density</div>
+          <small id="legendSub">Blue = low, Orange = high. Log scale makes tiny values visible.</small>
+        </div>
+      </div>
+      <div class="ptable" id="ptable"></div>
+    </section>
+
+    <aside id="info">
+      <div class="card" id="infoCard">
+        <h2>Select an element</h2>
+        <div class="meta">Hover or click a tile to view details here.</div>
+      </div>
+    </aside>
+  </div>
+
+  <div id="plot"></div>
+
+  <div class="note">
+    Data: <a href="https://github.com/sweaver2112/periodic-table-data-complete" target="_blank" rel="noreferrer">periodic-table-data-complete (pTable.json)</a>.
+    Atomic% is computed from mass composition (dataset) using atomic weights. Density depends on reference conditions/allotropes.
+  </div>
+
+<script>
+  const DATA_URL = "https://raw.githubusercontent.com/sweaver2112/periodic-table-data-complete/main/pTable.json";
+
+  const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+  const safeNum = (v) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  };
+
+  function tablePosition(el) {
+    const g = safeNum(el.group);
+    const p = safeNum(el.period);
+    if (el.series && (el.series.toLowerCase().includes("lanthan") || el.series.toLowerCase().includes("actin"))) {
+      const base = el.series.toLowerCase().includes("lanthan") ? 8 : 9;
+      const idx = (el.atomic_number - (base === 8 ? 57 : 89));
+      return { col: 3 + idx, row: base };
+    }
+    return { col: g ?? null, row: p ?? null };
+  }
+
+  // --- Units + conversions ---
+  function convertDensity(d, unit) {
+    if (d == null) return null;
+    if (unit === "kgm3") return d * 1000;    // 1 g/cm3 = 1000 kg/m3
+    if (unit === "lbft3") return d * 62.428; // 1 g/cm3 = 62.428 lb/ft3
+    return d;
+  }
+
+  function formatNumberNice(v) {
+    if (v == null) return "—";
+    const av = Math.abs(v);
+    if (av !== 0 && av < 0.01) return v.toExponential(2);
+    if (av < 1) return v.toFixed(4).replace(/0+$/,'').replace(/\.$/,'');
+    if (av < 10) return v.toFixed(4).replace(/0+$/,'').replace(/\.$/,'');
+    if (av < 100) return v.toFixed(3).replace(/0+$/,'').replace(/\.$/,'');
+    if (av < 1000) return v.toFixed(2);
+    return Math.round(v).toLocaleString();
+  }
+
+  // Abundance conversion assumptions:
+  // - Many datasets provide mass-based values (often ppm for crust). "Raw" shows the stored value.
+  // - If user selects ppm/wt%, we treat the raw value as ppm-like mass proportion.
+  function abundanceToPpm(raw) { return raw; }
+  function ppmToWtpct(ppm) { return ppm / 10000; }
+
+  function normalizeMassMap(map) {
+    const entries = Object.entries(map).filter(([,v]) => v != null && v > 0);
+    const sum = entries.reduce((s, [,v]) => s + v, 0);
+    const out = {};
+    for (const [k,v] of entries) out[k] = v / (sum || 1);
+    return out;
+  }
+
+  function massToAtomicPercent(massFracBySymbol, elementsBySymbol) {
+    const n = {};
+    let nSum = 0;
+    for (const [sym, mf] of Object.entries(massFracBySymbol)) {
+      const aw = safeNum(elementsBySymbol[sym]?.atomic_mass);
+      if (!aw || !mf) continue;
+      const ni = mf / aw;
+      n[sym] = ni;
+      nSum += ni;
+    }
+    const out = {};
+    for (const [sym, ni] of Object.entries(n)) out[sym] = (ni / (nSum || 1)) * 100;
+    return out;
+  }
+
+  function getAbundanceRaw(el, datasetKey) {
+    const a = el.abundance || {};
+    const v = safeNum(a[datasetKey]);
+    return (v != null && v > 0) ? v : null;
+  }
+
+  function valueUnitLabel() {
+    const metric = document.getElementById("metric").value;
+    if (metric === "density") {
+      return document.getElementById("densityUnit").selectedOptions[0].text;
+    }
+    const abUnit = document.getElementById("abUnit").value;
+    if (abUnit === "ppm") return "ppm";
+    if (abUnit === "wtpct") return "wt%";
+    if (abUnit === "atpct") return "atomic%";
+    return "raw";
+  }
+
+  function densityToColor(v, scaleMode, vMin, vMax) {
+    if (v == null || v <= 0) return "rgba(127,127,127,0.28)";
+    let t;
+    if (scaleMode === "log") {
+      const lo = Math.log10(vMin);
+      const hi = Math.log10(vMax);
+      t = (Math.log10(v) - lo) / (hi - lo);
+    } else {
+      t = (v - vMin) / (vMax - vMin);
+    }
+    t = clamp(t, 0, 1);
+    const hue = 205 - 185 * t; // blue -> orange
+    const sat = 72;
+    const light = 40 + 10 * (1 - Math.abs(t - 0.5) * 2);
+    const top = `hsl(${hue} ${sat}% ${light + 10}%)`;
+    const bottom = `hsl(${hue} ${sat}% ${light - 6}%)`;
+    return `linear-gradient(135deg, ${top}, ${bottom})`;
+  }
+
+  function buildInfoHTML(el) {
+    const metric = document.getElementById("metric").value;
+    const scaleMode = document.getElementById("scale").value;
+    const densUnit = document.getElementById("densityUnit").value;
+    const abDataset = document.getElementById("abDataset").value;
+    const abUnit = document.getElementById("abUnit").value;
+
+    const rawDensity = safeNum(el.density);
+    const d = convertDensity(rawDensity, densUnit);
+
+    const rawAb = getAbundanceRaw(el, abDataset);
+    let abSelected = null;
+    if (rawAb != null) {
+      if (abUnit === "raw") abSelected = rawAb;
+      else if (abUnit === "ppm") abSelected = abundanceToPpm(rawAb);
+      else if (abUnit === "wtpct") abSelected = ppmToWtpct(abundanceToPpm(rawAb));
+      else if (abUnit === "atpct") abSelected = window.__atomicPercentCache?.[el.symbol] ?? null;
+    }
+
+    const melt = safeNum(el.melt);
+    const boil = safeNum(el.boil);
+
+    const line = (k, v) => `<div><span style="opacity:.75">${k}:</span> <span>${v ?? "—"}</span></div>`;
+
+    return `
+      <h2>${el.name} (${el.symbol})</h2>
+      <div class="meta">
+        ${line("Atomic number", el.atomic_number)}
+        ${line("Atomic mass", el.atomic_mass ?? "—")}
+        ${line("Density", d == null ? "—" : `${formatNumberNice(d)} ${document.getElementById("densityUnit").selectedOptions[0].text}`)}
+        ${line(`Abundance raw (${abDataset})`, rawAb == null ? "—" : String(rawAb))}
+        ${line(`Abundance (${abUnit})`, abSelected == null ? "—" : `${formatNumberNice(abSelected)} ${valueUnitLabel()}`)}
+        ${line("Phase", el.phase ?? "—")}
+        ${line("Block", el.block ?? "—")}
+        ${line("Series", el.series ?? "—")}
+        ${line("Electron config", `<span class="mono">${el.electron_configuration ?? "—"}</span>`)}
+        ${line("Electron config (semantic)", `<span class="mono">${el.electron_configuration_semantic ?? "—"}</span>`)}
+        ${line("Melt point", melt == null ? "—" : `${melt} K`)}
+        ${line("Boil point", boil == null ? "—" : `${boil} K`)}
+        ${line("Electronegativity", el.electronegativity_pauling ?? "—")}
+        ${line("Category", el.category ?? "—")}
+      </div>
+    `;
+  }
+
+  function setInfo(el) {
+    document.getElementById("infoCard").innerHTML = buildInfoHTML(el);
+  }
+
+  function computeAtomicPercentCache(elements) {
+    const metric = document.getElementById("metric").value;
+    const abUnit = document.getElementById("abUnit").value;
+    if (!(metric === "abundance" && abUnit === "atpct")) {
+      window.__atomicPercentCache = null;
+      return;
+    }
+    const datasetKey = document.getElementById("abDataset").value;
+    const massMap = {};
+    for (const e of elements) {
+      const raw = getAbundanceRaw(e, datasetKey);
+      if (raw != null) massMap[e.symbol] = abundanceToPpm(raw); // proportional mass
+    }
+    const massFrac = normalizeMassMap(massMap);
+    window.__atomicPercentCache = massToAtomicPercent(massFrac, window.__elementsBySymbol);
+  }
+
+  function metricValue(el) {
+    const metric = document.getElementById("metric").value;
+    if (metric === "density") {
+      const unit = document.getElementById("densityUnit").value;
+      const raw = safeNum(el.density);
+      const v = convertDensity(raw, unit);
+      return (v != null && v > 0) ? v : null;
+    }
+    const datasetKey = document.getElementById("abDataset").value;
+    const abUnit = document.getElementById("abUnit").value;
+    const rawAb = getAbundanceRaw(el, datasetKey);
+    if (rawAb == null) return null;
+
+    if (abUnit === "raw") return rawAb;
+    if (abUnit === "ppm") return abundanceToPpm(rawAb);
+    if (abUnit === "wtpct") return ppmToWtpct(abundanceToPpm(rawAb));
+    if (abUnit === "atpct") return window.__atomicPercentCache?.[el.symbol] ?? null;
+    return rawAb;
+  }
+
+  function updateControlVisibility() {
+    const metric = document.getElementById("metric").value;
+    const densWrap = document.getElementById("densityUnitWrap");
+    const abDW = document.getElementById("abDatasetWrap");
+    const abUW = document.getElementById("abUnitWrap");
+
+    if (metric === "density") {
+      densWrap.style.display = "";
+      abDW.style.display = "none";
+      abUW.style.display = "none";
+      document.getElementById("legendTitle").textContent = "Color = density";
+      document.getElementById("legendSub").textContent = "Blue = low, Orange = high. Log scale makes tiny values visible.";
+    } else {
+      densWrap.style.display = "none";
+      abDW.style.display = "";
+      abUW.style.display = "";
+      const ds = document.getElementById("abDataset").selectedOptions[0].text;
+      const unit = document.getElementById("abUnit").selectedOptions[0].text;
+      document.getElementById("legendTitle").textContent = `Color = abundance (${ds})`;
+      document.getElementById("legendSub").textContent = `Unit: ${unit}. Atomic% is derived from mass composition using atomic weights.`;
+    }
+  }
+
+  function applyViewMode() {
+    const mode = document.getElementById("viewMode").value;
+    const tilesWrap = document.getElementById("tilesWrap");
+    const plot = document.getElementById("plot");
+    if (mode === "3d") {
+      tilesWrap.style.display = "none";
+      plot.style.display = "block";
+    } else {
+      plot.style.display = "none";
+      tilesWrap.style.display = "grid";
+    }
+  }
+
+  function makeTiles(elements) {
+    const grid = document.getElementById("ptable");
+    grid.innerHTML = "";
+
+    const scaleMode = document.getElementById("scale").value;
+    const showEconf = document.getElementById("showEconf").checked;
+    const showTopRight = document.getElementById("showTopRight").checked;
+
+    // Collect values for scaling
+    const vals = [];
+    for (const e of elements) {
+      const v = metricValue(e);
+      if (v != null && v > 0) vals.push(v);
+    }
+    const vMin = Math.min(...vals);
+    const vMax = Math.max(...vals);
+
+    // Order in reading order for nicer entrance
+    const ordered = [...elements]
+      .map(e => ({ e, pos: tablePosition(e) }))
+      .filter(x => x.pos.col && x.pos.row)
+      .sort((a,b) => (a.pos.row - b.pos.row) || (a.pos.col - b.pos.col));
+
+    let idx = 0;
+
+    for (const { e: el, pos } of ordered) {
+      const v = metricValue(el);
+      const bg = densityToColor(v, scaleMode, vMin, vMax);
+
+      const tile = document.createElement("div");
+      tile.className = "tile";
+      tile.tabIndex = 0;
+      tile.style.background = bg;
+      tile.style.gridColumn = String(pos.col);
+      tile.style.gridRow = String(pos.row);
+
+      const z = document.createElement("div");
+      z.className = "z";
+      z.textContent = String(el.atomic_number);
+
+      const tr = document.createElement("div");
+      tr.className = "topRight";
+      tr.textContent = showTopRight ? formatNumberNice(v) : "";
+
+      const sym = document.createElement("div");
+      sym.className = "sym";
+      sym.textContent = el.symbol;
+
+      const name = document.createElement("div");
+      name.className = "name";
+      name.textContent = el.name;
+
+      const econf = document.createElement("div");
+      econf.className = "econf mono";
+      econf.textContent = showEconf ? (el.electron_configuration_semantic || el.electron_configuration || "") : "";
+
+      tile.appendChild(z);
+      tile.appendChild(tr);
+      tile.appendChild(sym);
+      tile.appendChild(name);
+      tile.appendChild(econf);
+
+      tile.addEventListener("mouseenter", () => setInfo(el));
+      tile.addEventListener("focus", () => setInfo(el));
+      tile.addEventListener("click", () => setInfo(el));
+
+      tile.style.animationDelay = `${Math.min(idx * 14, 520)}ms`;
+      idx += 1;
+      grid.appendChild(tile);
+      requestAnimationFrame(() => tile.classList.add("appear"));
+    }
+  }
+
+  function build3D(elements) {
+    const scaleMode = document.getElementById("scale").value;
+
+    const pts = [];
+    const vals = [];
+
+    for (const el of elements) {
+      const { col, row } = tablePosition(el);
+      if (!col || !row) continue;
+      const v = metricValue(el);
+      if (v == null || v <= 0) continue;
+      vals.push(v);
+      pts.push({ el, x: col, y: row, v });
+    }
+
+    const vMin = Math.min(...vals);
+    const vMax = Math.max(...vals);
+
+    for (const p of pts) p.z = (scaleMode === "log") ? Math.log10(p.v) : p.v;
+
+    const trace = {
+      type: "scatter3d",
+      mode: "markers+text",
+      x: pts.map(p => p.x),
+      y: pts.map(p => p.y),
+      z: pts.map(p => p.z),
+      text: pts.map(p => p.el.symbol),
+      textposition: "middle center",
+      hovertext: pts.map(p => {
+        const metric = document.getElementById("metric").value;
+        const unit = valueUnitLabel();
+        return `${p.el.name} (${p.el.symbol})
+Z=${p.el.atomic_number}
+${metric}: ${formatNumberNice(p.v)} ${unit}
+Electron config: ${p.el.electron_configuration_semantic || p.el.electron_configuration || "—"}`;
+      }),
+      hoverinfo: "text",
+      marker: {
+        size: pts.map(p => clamp(7 + (scaleMode === "log" ? (p.z * 2.2) : Math.log10(p.v) * 2.2), 6, 18)),
+        opacity: 0.92,
+        symbol: "square",
+        color: pts.map(p => {
+          const grad = densityToColor(p.v, scaleMode, vMin, vMax);
+          const m = grad.match(/hsl\([^\)]+\)/);
+          return m ? m[0] : "rgba(180,180,180,0.8)";
+        }),
+        line: { width: 0 }
+      }
+    };
+
+    const metric = document.getElementById("metric").value;
+    const unit = valueUnitLabel();
+    const zTitle = (scaleMode === "log") ? `log10(${metric} ${unit})` : `${metric} (${unit})`;
+
+    const layout = {
+      margin: { l: 0, r: 0, t: 0, b: 0 },
+      scene: {
+        xaxis: { title: "Group", dtick: 1, gridcolor: "rgba(127,127,127,0.25)", zeroline: false },
+        yaxis: { title: "Period", dtick: 1, gridcolor: "rgba(127,127,127,0.25)", zeroline: false },
+        zaxis: { title: zTitle, gridcolor: "rgba(127,127,127,0.25)", zeroline: false },
+        camera: { eye: { x: 1.6, y: -1.8, z: 1.1 } },
+        aspectmode: "data"
+      },
+      showlegend: false
+    };
+
+    Plotly.react("plot", [trace], layout, { displaylogo: false, responsive: true, scrollZoom: true });
+
+    const plotDiv = document.getElementById("plot");
+    plotDiv.on("plotly_click", (ev) => {
+      const idx = ev.points?.[0]?.pointIndex;
+      if (idx == null) return;
+      setInfo(pts[idx].el);
+    });
+  }
+
+  let ELEMENTS = null;
+
+  async function loadElements() {
+    const res = await fetch(DATA_URL);
+    if (!res.ok) throw new Error(`Failed to fetch data: ${res.status}`);
+    return await res.json();
+  }
+
+  async function renderAll() {
+    if (!ELEMENTS) ELEMENTS = await loadElements();
+
+    // global symbol map
+    window.__elementsBySymbol = {};
+    for (const e of ELEMENTS) window.__elementsBySymbol[e.symbol] = e;
+
+    updateControlVisibility();
+    computeAtomicPercentCache(ELEMENTS);
+    applyViewMode();
+
+    makeTiles(ELEMENTS);
+    build3D(ELEMENTS);
+  }
+
+  // Controls
+  document.getElementById("viewMode").addEventListener("change", () => {
+    applyViewMode();
+  });
+
+  ["metric","scale","densityUnit","abDataset","abUnit","showEconf","showTopRight"].forEach(id => {
+    document.getElementById(id).addEventListener("change", renderAll);
+  });
+
+  document.getElementById("reset3d").addEventListener("click", () => {
+    Plotly.relayout("plot", { "scene.camera": { eye: { x: 1.6, y: -1.8, z: 1.1 } } });
+  });
+
+  renderAll().catch(err => {
+    console.error(err);
+    document.body.innerHTML = `<div style="padding:16px; font-family: system-ui;">Failed to load element data.<br/>${String(err)}<br/><br/>If you’re offline, download <code>pTable.json</code> from the repo and point <code>DATA_URL</code> to a local file.</div>`;
+  });
+</script>
+</body>
+</html>
